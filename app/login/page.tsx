@@ -1,16 +1,27 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import TurnstileWidget, {
+  TURNSTILE_CONFIGURED,
+  type TurnstileHandle,
+} from "@/app/components/TurnstileWidget";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const turnstileRef = useRef<TurnstileHandle>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (TURNSTILE_CONFIGURED && !captchaToken) {
+      setError("Please complete the human verification.");
+      return;
+    }
+
     setBusy(true);
     setError("");
 
@@ -21,6 +32,7 @@ export default function LoginPage() {
         email: email.trim(),
         options: {
           emailRedirectTo: `${origin}/auth/callback?next=/home`,
+          ...(TURNSTILE_CONFIGURED ? { captchaToken } : {}),
         },
       });
 
@@ -30,6 +42,7 @@ export default function LoginPage() {
       setError(err instanceof Error ? err.message : "Could not send sign-in email.");
     } finally {
       setBusy(false);
+      if (TURNSTILE_CONFIGURED) turnstileRef.current?.reset();
     }
   }
 
@@ -61,6 +74,11 @@ export default function LoginPage() {
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"
               required
+            />
+            <TurnstileWidget
+              ref={turnstileRef}
+              onTokenChange={setCaptchaToken}
+              onError={setError}
             />
             {error ? <p className="formError">{error}</p> : null}
             <button className="primaryButton" disabled={busy}>
